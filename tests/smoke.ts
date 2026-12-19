@@ -49,6 +49,7 @@ function createHarness(): Harness {
 	let toggle: Harness["toggle"] | undefined;
 	let command: Harness["command"] | undefined;
 	const fakePi = {
+		getPendingNamespaces: () => [{ namespace: { name: "mcp__docs" } }],
 		registerShortcut(key: string, options: { handler: Harness["toggle"] }) {
 			shortcutKey = key;
 			toggle = options.handler;
@@ -186,6 +187,14 @@ function assertActivityDisplay(harness: Harness): void {
 	void harness.command("timer off", harness.ctx);
 	emit(harness, "agent_start");
 	assert.equal(harness.state.workingMessage, "Working");
+	emit(harness, "after_provider_response", {
+		status: 429, headers: { "retry-after": "30" },
+	});
+	assert.equal(harness.state.workingMessage, "Rate limited, retry after 30s...");
+	emit(harness, "before_provider_request");
+	assert.equal(harness.state.workingMessage, "Retrying...");
+	emit(harness, "after_provider_response", { status: 200, headers: {} });
+	assert.equal(harness.state.workingMessage, "Working");
 
 	emit(harness, "tool_execution_start", {
 		toolCallId: "read-1",
@@ -222,6 +231,14 @@ function assertActivityDisplay(harness: Harness): void {
 	emit(harness, "tool_execution_start", {
 		toolCallId: "script-1", toolName: "codemode", args: "await tools.read({path: 'abc.ts'})",
 	});
+	assert.equal(harness.state.workingMessage, "Running a script...");
+	const updateScript = (status: string) => emit(harness, "tool_execution_update", {
+		toolCallId: "script-1", toolName: "codemode",
+		partialResult: { details: { calls: [{ name: "mcp__docs__search", status }] } },
+	});
+	updateScript("running");
+	assert.equal(harness.state.workingMessage, "Connecting to docs...");
+	updateScript("error");
 	assert.equal(harness.state.workingMessage, "Running a script...");
 	emit(harness, "tool_execution_start", {
 		toolCallId: "script-1/1", parentToolCallId: "script-1", toolName: "read", args: { path: "abc.ts" },

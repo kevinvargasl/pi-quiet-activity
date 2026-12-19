@@ -252,6 +252,8 @@ function register(pi: ExtensionAPI, state: QuietState): void {
 		state.renderer.startRun(state.startedAt);
 		state.activity.reset(ctx, state.startedAt);
 	});
+	pi.on("after_provider_response", (event, ctx) => state.activity.response(event, ctx));
+	pi.on("before_provider_request", (_event, ctx) => state.activity.retry(ctx));
 	pi.on("agent_end", (event: AgentEndEvent) => {
 		// Each retry attempt ends with agent_end; the last one before settling counts.
 		const last = event.messages.at(-1);
@@ -262,6 +264,17 @@ function register(pi: ExtensionAPI, state: QuietState): void {
 		(event: ToolExecutionStartEvent, ctx: ExtensionContext) =>
 			state.activity.start(event, ctx),
 	);
+	pi.on("tool_execution_update", (event, ctx) => {
+		if (event.toolName !== "codemode" || !pi.getPendingNamespaces) return;
+		const calls = event.partialResult?.details?.calls;
+		if (!Array.isArray(calls)) return;
+		const pending = pi.getPendingNamespaces().find(({ namespace }) =>
+			namespace.name.startsWith("mcp__") && calls.some(call =>
+				call.status === "running" && call.name.startsWith(`${namespace.name}__`),
+			),
+		);
+		state.activity.connection(event.toolCallId, pending?.namespace.name.slice(5), ctx);
+	});
 	pi.on(
 		"tool_execution_end",
 		(event: ToolExecutionEndEvent, ctx: ExtensionContext) =>

@@ -18,6 +18,10 @@ User: Do this.
 
 Built-in file, shell (including PowerShell), search, web, MCP, task, and question tools receive concise labels. Codemode displays `Running a script...` without exposing script contents; its nested tool calls temporarily show their own activity, then restore the parent label. Tool discovery displays `Finding tools for <query>...`. Native MCP names such as `mcp__context7__resolve-library-id` display `Calling MCP context7/resolve-library-id...`; proxy calls include the server and tool when those fields are available. Unknown tools display `Using <tool-name>...`. Long details are normalized to one line and truncated. Terminal control sequences are removed, and common credentials in commands or URLs are redacted.
 
+When Pi reports a rate limit (HTTP 429) or a provider error (5xx), the activity line shows the error and the suggested delay from `Retry-After`, when available. It shows `Retrying...` when Pi reports the next request. On Pi 1.10+, a Codemode call waiting for an MCP server shows `Connecting to context7...` until the tool starts or the wait ends.
+
+For a quieter transcript on Pi 1.6.1+, open Notices in `/settings` to adjust cache, compaction cost, and reasoning drop notices. Quiet Activity leaves these settings unchanged.
+
 The TUI hides:
 
 - thinking/reasoning blocks
@@ -120,7 +124,7 @@ pi install npm:pi-quiet-activity
 To pin this release:
 
 ```bash
-pi install npm:pi-quiet-activity@1.5.0
+pi install git:github.com/kevinvargasl/pi-quiet-activity@v1.6.0
 ```
 
 To try the current main branch without installing it:
@@ -135,7 +139,7 @@ Run `/reload` in an existing Pi session after installation, or restart Pi.
 
 The extension patches Pi's exported `AssistantMessageComponent` and `ToolExecutionComponent` render methods for the current TUI session. It restores the original methods during session shutdown/reload.
 
-Smoke-tested with Pi 1.6.0 (Node.js 22.19 or newer). Pi 1.0+ defaults to fullscreen; quiet mode uses the same transcript components in fullscreen and regular TUI modes. RPC, JSON, and print modes keep their normal output.
+Smoke-tested with Pi 1.10.0 (Node.js 22.19 or newer). Pi 1.0+ defaults to fullscreen; quiet mode uses the same transcript components in fullscreen and regular TUI modes. RPC, JSON, and print modes keep their normal output.
 
 Pi 1.6 returns readonly render output and caches component lines. The render patches preserve that output and create a new array when adding the elapsed-time line.
 
@@ -163,4 +167,4 @@ npm test
 npm run typecheck
 ```
 
-Development dependencies pin Pi 1.6.0 for reproducible compatibility checks; published peer dependencies remain host-provided. The smoke tests cover rendering, content invalidation, toggling, user/custom-run prompt sections, native MCP and nested codemode activity, live timer updates and persistence, live view folding (including cancelled and failed runs), elapsed time across retries, cancellation without stale-answer changes, timer cleanup on settle/reload, and non-TUI lifecycle handling.
+Development dependencies pin Pi 1.10.0 for reproducible compatibility checks; published peer dependencies remain host-provided. The smoke tests cover rendering, content invalidation, toggling, user/custom-run prompt sections, provider rate limits and retries, pending MCP connections and nested codemode activity, live timer updates and persistence, live view folding (including cancelled and failed runs), elapsed time across retries, cancellation without stale-answer changes, timer cleanup on settle/reload, and non-TUI lifecycle handling.

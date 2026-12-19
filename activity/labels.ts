@@ -91,7 +91,7 @@ function asArguments(value: unknown): ToolArguments {
 		: {};
 }
 
-function shorten(value: string): string {
+export function shorten(value: string): string {
 	const oneLine = value
 		.replace(ANSI_SEQUENCE, "")
 		.replace(CONTROL_CHARACTERS, "")

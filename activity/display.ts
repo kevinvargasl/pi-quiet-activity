@@ -1,14 +1,18 @@
 import type {
+	AfterProviderResponseEvent,
 	ExtensionContext,
 	ToolExecutionEndEvent,
 	ToolExecutionStartEvent,
 } from "@earendil-works/pi-coding-agent";
-import { toolActivityLabel } from "./labels.ts";
+import { shorten, toolActivityLabel } from "./labels.ts";
 import { formatElapsedTime } from "./timer.ts";
 
 export interface ActivityDisplay {
 	reset(ctx: ExtensionContext, startedAt?: number): void;
 	clear(ctx: ExtensionContext): void;
+	response(event: AfterProviderResponseEvent, ctx: ExtensionContext): void;
+	retry(ctx: ExtensionContext): void;
+	connection(id: string, server: string | undefined, ctx: ExtensionContext): void;
 	start(event: ToolExecutionStartEvent, ctx: ExtensionContext): void;
 	end(event: ToolExecutionEndEvent, ctx: ExtensionContext): void;
 	refresh(ctx: ExtensionContext): void;
@@ -20,6 +24,7 @@ export function createActivityDisplay(
 	isTimerEnabled: () => boolean,
 ): ActivityDisplay {
 	const active = new Map<string, string>();
+	let provider: string | undefined;
 	let startedAt: number | undefined;
 	let interval: ReturnType<typeof setInterval> | undefined;
 
@@ -29,7 +34,7 @@ export function createActivityDisplay(
 	}
 
 	function text(): string {
-		const activity = Array.from(active.values()).at(-1);
+		const activity = Array.from(active.values()).at(-1) ?? provider;
 		let label = "Working";
 		if (activity) {
 			label = activity.endsWith("...") ? activity : `${activity}...`;
@@ -58,16 +63,47 @@ export function createActivityDisplay(
 
 	return {
 		reset(ctx, runStartedAt) {
+			if (runStartedAt === undefined) provider = undefined;
 			stopTimer();
 			startedAt = runStartedAt;
 			active.clear();
 			refresh(ctx);
 		},
 		clear(ctx) {
+			provider = undefined;
 			active.clear();
 			startedAt = undefined;
 			stopTimer();
 			if (ctx.mode === "tui") ctx.ui.setWorkingMessage();
+		},
+		response({ status, headers }, ctx) {
+			if (startedAt === undefined) return;
+			let label: string | undefined;
+			if (status === 429) label = "Rate limited";
+			else if (status >= 500) label = `Provider error (HTTP ${status})`;
+			const delay = headers["retry-after"];
+			if (label && delay) {
+				const seconds = /^\d+$/.test(delay)
+					? Number(delay)
+					: Math.ceil((Date.parse(delay) - Date.now()) / 1000);
+				if (seconds > 0) label += `, retry after ${seconds}s`;
+			}
+			if (provider === label) return;
+			provider = label;
+			refresh(ctx);
+		},
+		retry(ctx) {
+			if (!provider || provider === "Retrying") return;
+			provider = "Retrying";
+			refresh(ctx);
+		},
+		connection(id, server, ctx) {
+			const label = server
+				? `Connecting to ${shorten(server)}`
+				: toolActivityLabel("codemode", {});
+			if (!active.has(id) || active.get(id) === label) return;
+			active.set(id, label);
+			refresh(ctx);
 		},
 		start(event, ctx) {
 			active.delete(event.toolCallId);
@@ -80,6 +116,7 @@ export function createActivityDisplay(
 		},
 		refresh,
 		restore(ctx) {
+			provider = undefined;
 			active.clear();
 			startedAt = undefined;
 			stopTimer();
